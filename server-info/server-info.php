@@ -3,7 +3,7 @@
  * Plugin Name: Server Info - System Health & Diagnostics Suite
  * Plugin URI: https://wordpress.org/plugins/server-info/
  * Description: The ultimate dashboard to monitor server configuration, database health, caching performance, and critical WordPress diagnostics in real-time.
- * Version: 1.1.1
+ * Version: 1.1.2
  * Requires at least: 5.5
  * Requires PHP: 7.3
  * Author: Usman Ali Qureshi
@@ -61,7 +61,7 @@ if ( ! function_exists( 'server_info_fs' ) ) {
 }
 
 // Set the plugin version.
-define( 'SERVER_INFO_PLUGIN_VERSION', '1.1.1' );
+define( 'SERVER_INFO_PLUGIN_VERSION', '1.1.2' );
 
 // Set the plugin file.
 define( 'SERVER_INFO_PLUGIN_FILE', __FILE__ );
@@ -423,7 +423,7 @@ class Server_Info {
 		}
 
 		if ( self::is_domain_expiry_lookup_enabled() ) {
-			$domain = get_transient( 'si_domain_expiry_' . md5( self::get_registered_domain( $host ) ) );
+			$domain = get_transient( 'si_domain_expiry_v2_' . md5( self::get_registered_domain( $host ) ) );
 			if ( is_array( $domain ) && ! empty( $domain['available'] ) ) {
 				$checks['domain'] = array(
 					'level' => isset( $levels[ $domain['status_key'] ] ) ? $levels[ $domain['status_key'] ] : 'none',
@@ -436,7 +436,7 @@ class Server_Info {
 			} elseif ( is_array( $domain ) ) {
 				$checks['domain'] = array(
 					'level' => 'none',
-					/* translators: %s: Domain status such as "Not published". */
+					/* translators: %s: Domain status such as "Hidden by provider". */
 					'text'  => sprintf( __( 'Domain expiry: %s', 'server-info' ), $domain['status'] ),
 				);
 			} else {
@@ -1026,6 +1026,7 @@ class Server_Info {
 			'expiry'     => esc_html__( 'Unavailable', 'server-info' ),
 			'days_left'  => null,
 			'status_key' => 'neutral',
+			'hidden'     => false,
 		);
 
 		if ( ! self::is_public_domain( $domain ) ) {
@@ -1223,7 +1224,7 @@ class Server_Info {
 			return $default;
 		}
 
-		$cache_key = 'si_domain_expiry_' . md5( $domain );
+		$cache_key = 'si_domain_expiry_v2_' . md5( $domain );
 		$cached    = get_transient( $cache_key );
 		if ( is_array( $cached ) ) {
 			$cached['note'] = $default['note'];
@@ -1257,9 +1258,15 @@ class Server_Info {
 				$default['message'] = sprintf( __( 'No registration record was found for %s.', 'server-info' ), $domain );
 				$ttl                = 12 * HOUR_IN_SECONDS;
 			} elseif ( ! empty( $parsed['responded'] ) ) {
-				$default['status'] = esc_html__( 'Not published', 'server-info' );
+				$hidden_label      = esc_html__( 'Hidden by provider', 'server-info' );
+				$default['hidden'] = true;
+				$default['status'] = $hidden_label;
+				$default['expiry'] = $hidden_label;
+				if ( empty( $parsed['registrar'] ) ) {
+					$default['registrar'] = $hidden_label;
+				}
 				/* translators: %s: Top-level domain, such as de. */
-				$default['message'] = sprintf( __( 'The .%s registry does not publish expiry dates. Check your registrar or hosting account for the renewal date.', 'server-info' ), substr( strrchr( '.' . $domain, '.' ), 1 ) );
+				$default['message'] = sprintf( __( 'The .%s registry keeps registration details private, which is common for EU domains because of data protection law. Check your registrar or hosting account for the renewal date.', 'server-info' ), substr( strrchr( '.' . $domain, '.' ), 1 ) );
 				$ttl                = DAY_IN_SECONDS;
 			} else {
 				$default['message'] = esc_html__( 'The registry lookup timed out or returned no data. Server Info will try again later.', 'server-info' );
@@ -2684,10 +2691,12 @@ class Server_Info {
 		// Disk Space
 		$disk_pct     = 0;
 		$disk_caption = '';
+		$disk_known   = false;
 		if ( function_exists('disk_total_space') && function_exists('disk_free_space') ) {
 			$disk_total = @disk_total_space( ABSPATH );
 			$disk_free = @disk_free_space( ABSPATH );
 			if ( $disk_total > 0 ) {
+				$disk_known = true;
 				$disk_used = $disk_total - $disk_free;
 				$disk_pct = min(100, round(($disk_used / $disk_total) * 100));
 				/* translators: 1: Used disk space, 2: Total disk space. */
@@ -3001,7 +3010,9 @@ class Server_Info {
 									<span><?php esc_html_e( 'Days left', 'server-info' ); ?></span>
 									<strong>
 										<?php
-										if ( null === $domain_info['days_left'] ) {
+										if ( null === $domain_info['days_left'] && ! empty( $domain_info['hidden'] ) ) {
+											esc_html_e( 'Hidden by provider', 'server-info' );
+										} elseif ( null === $domain_info['days_left'] ) {
 											esc_html_e( 'Unavailable', 'server-info' );
 										} elseif ( $domain_info['days_left'] < 0 ) {
 										/* translators: %s: Number of days since the domain registration expired. */
@@ -3070,12 +3081,20 @@ class Server_Info {
 										<circle class="si-circle-bg" cx="50" cy="50" r="40"></circle>
 										<circle class="si-circle-progress" cx="50" cy="50" r="40" stroke-dasharray="251" stroke-dashoffset="<?php echo esc_attr(251 - (251 * $disk_pct / 100)); ?>"></circle>
 									</svg>
-									<div class="si-circle-val"><?php echo esc_html($disk_pct); ?>%</div>
-									<div class="si-circle-label">Used</div>
+									<?php if ( $disk_known ) : ?>
+										<div class="si-circle-val"><?php echo esc_html( $disk_pct ); ?>%</div>
+										<div class="si-circle-label"><?php esc_html_e( 'Used', 'server-info' ); ?></div>
+									<?php else : ?>
+										<div class="si-circle-val">&ndash;</div>
+										<div class="si-circle-label"><?php esc_html_e( 'Unavailable', 'server-info' ); ?></div>
+									<?php endif; ?>
 								</div>
-								<div class="si-circle-title">Disk Space</div>
-								<?php if ( '' !== $disk_caption ) : ?>
+								<div class="si-circle-title"><?php esc_html_e( 'Server Disk', 'server-info' ); ?></div>
+								<?php if ( $disk_known ) : ?>
 									<div class="si-circle-sub"><?php echo esc_html( $disk_caption ); ?></div>
+									<div class="si-circle-sub si-circle-hint"><?php esc_html_e( 'Whole server disk, can differ from your hosting plan', 'server-info' ); ?></div>
+								<?php else : ?>
+									<div class="si-circle-sub"><?php esc_html_e( 'This server does not report disk space', 'server-info' ); ?></div>
 								<?php endif; ?>
 							</div>
 						</div>

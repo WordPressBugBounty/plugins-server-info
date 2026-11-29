@@ -2,8 +2,8 @@
 Contributors: usmanaliqureshi
 Tags: server info, server status, php info, system health, diagnostics
 Requires at least: 5.5
-Tested up to: 7.1
-Stable tag: 1.1.1
+Tested up to: 7.2
+Stable tag: 1.1.2
 Requires PHP: 7.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -87,6 +87,13 @@ Yes. It checks for common signals from OPcache, Redis, Memcached, persistent obj
 8. Additional lightweight WordPress plugins from the author.
 
 == Changelog ==
+
+= 1.1.2 =
+* Domain expiry now says "Hidden by provider" when a registry, such as DENIC for .de domains, keeps registration details private, and explains why.
+* The disk chart is now labelled Server Disk, with a note that it shows the whole server disk, which can differ from your hosting plan. Servers that do not report disk space now show "Unavailable" instead of 0%.
+* Active and inactive plugins on the WordPress Core tab are now aligned to the left.
+* The five overview cards now stay on one row on smaller screens instead of wrapping.
+* Tested with WordPress 7.2.
 
 = 1.1.1 =
 * Added a dashboard-wide warning when the server's PHP version is affected by the PHP2Shell vulnerabilities (CVE-2026-109618 and CVE-2026-109619), with a link to the PHP project's advisory. Administrators can hide it for the current PHP version once their host confirms a patched build.
